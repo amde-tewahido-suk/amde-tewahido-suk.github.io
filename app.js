@@ -1,4 +1,5 @@
 // መረጃው ስልኩ ላይ ይቀመጣል፤ ኢንተርኔት ሲኖር ከ Google Sheet ጋር ይመሳሰላል።
+const SHEET='https://script.google.com/macros/s/AKfycbwGal5IKsSozG8GQikDNDYQtXoonfe2X5vmmT5X71dXkxiw1BlHZ5PCeC8Aa7J_PGQV/exec';
 const K=['items','stock','sales','pays','hands'];
 let D={},tab='sale',me=localStorage.me||'';
 let Q=JSON.parse(localStorage.q||'[]'),busy=false;
@@ -20,8 +21,8 @@ async function sync(){
   busy=true;status('በመላክ ላይ...');let msg='',again=false;
   try{
     const ops=Q.slice(0,50);
-    const r=await(await fetch(localStorage.url,{method:'POST',body:JSON.stringify({key:localStorage.key,ops})})).json();
-    if(r.error)throw Error(r.error);
+    const r=await(await fetch(SHEET,{method:'POST',body:JSON.stringify({key:localStorage.key,ops})})).json();
+    if(r.error){delete localStorage.ok;show();throw Error(r.error)}
     Q.splice(0,ops.length);D=r.data;
     Q.forEach(({k,o})=>{const i=D[k].findIndex(x=>x.id==o.id);i<0?D[k].push(o):D[k][i]=o});
     save();again=Q.length>0;
@@ -84,13 +85,21 @@ function xls(){const now=ek(today()),l=D.items.filter(i=>left(i)>0.001);
   const t='\ufeff'+r.map(x=>x.map(c=>'"'+String(c??'').replace(/"/g,'""')+'"').join(',')).join('\n');
   const k=document.createElement('a');k.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));k.download='eqa-'+today()+'.csv';k.click()}
 function show(){
-  if(!me){$('m').innerHTML=`<div class="c"><input id="nmme" placeholder="የሻጭ ስምህ" value="${E(me||localStorage.me)}"><input id="url" placeholder="የሺት ማገናኛ ሊንክ" value="${E(localStorage.url)}"><input id="key" type="password" placeholder="የሚስጥር ቁልፍ" value="${E(localStorage.key)}"><button onclick="login()">ግባ</button></div>`;return}
+  if(!me||!localStorage.ok){$('n').innerHTML='';$('m').innerHTML=`<div class="c"><input id="nmme" placeholder="የሻጭ ስምህ" value="${E(me||localStorage.me)}"><input id="key" type="password" placeholder="የሚስጥር ቁልፍ" value="${E(localStorage.key)}"><button onclick="login()">ግባ</button></div>`;return}
   $('m').innerHTML=V[tab]();
   $('n').innerHTML=[['sale','ሽያጭ'],['stock','ክምችት'],['debt','ዕዳ'],['rep','ሪፖርት']].map(([k,t])=>`<button class="${k==tab?'on':''}" onclick="tab='${k}';show()">${t}</button>`).join('');
 }
-function login(){me=v('nmme');if(!me)return;localStorage.me=me;
-  if(v('url')!=(localStorage.url||''))K.forEach(k=>D[k].forEach(o=>Q.push({k,o})));
-  localStorage.url=v('url');localStorage.key=v('key');save();show();sync()}
+async function login(){
+  const n=v('nmme'),u=SHEET,key=v('key');
+  if(!n||!key)return alert('ስም እና ቁልፍ ያስገቡ');
+  status('በማረጋገጥ ላይ...');
+  try{
+    const r=await(await fetch(u,{method:'POST',body:JSON.stringify({key,ops:[]})})).json();
+    if(r.error){delete localStorage.ok;status(' ');return alert('ቁልፉ ትክክል አይደለም')}
+  }catch(x){status(' ');return alert('ማረጋገጥ አልተቻለም። ኢንተርኔትን ያረጋግጡ')}
+  if(u!=(localStorage.url||''))K.forEach(k=>D[k].forEach(o=>Q.push({k,o})));
+  me=n;localStorage.me=n;localStorage.url=u;localStorage.key=key;localStorage.ok='1';save();show();sync();
+}
 function newItem(){const n=v('nm'),p=num('pr'),q=num('nq')||(p?num('tv')/p:0);if(!n||p<=0||q<=0)return alert('ስም፣ ዋጋ እና ብዛት ወይም ጠቅላላ ብር ያስገቡ');
   const o={name:n,unit:v('un'),price:p};add('items',o);add('stock',{item:o.id,qty:q});show()}
 function restock(){if(!v('ri')||num('rq')<=0)return alert('ዕቃና ብዛት ያስገቡ');add('stock',{item:v('ri'),qty:num('rq')});show()}
